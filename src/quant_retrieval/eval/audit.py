@@ -82,6 +82,17 @@ def audit_protocol(record: dict) -> dict:
         raise ValueError("evaluation query count differs from score coverage")
     if counts["max_results"] < 100:
         raise ValueError("Recall@100 requires a retrieval depth of at least 100")
+    config = record.get("config", {})
+    if not isinstance(config, dict):
+        raise ValueError("saved evaluation config must be an object")
+    for name in ("split", "retriever", "run_name", "max_results"):
+        expected = counts[name] if name == "max_results" else record[name]
+        if name in config and (
+            type(config[name]) is not type(expected) or config[name] != expected
+        ):
+            raise ValueError(f"saved config {name} disagrees with the evaluation protocol")
+    if record.get("test_split_authorized", False) is not False:
+        raise ValueError("development runs cannot carry held-out test authorization")
     return {
         "split": record["split"],
         "run_name": record["run_name"],

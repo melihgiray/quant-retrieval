@@ -105,6 +105,33 @@ def test_protocol_audit_rejects_held_out_runs_and_preserves_inputs():
         audit_protocol(record)
 
 
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("split", "test"),
+        ("run_name", "other"),
+        ("retriever", "dense"),
+        ("max_results", 101),
+        ("max_results", 100.0),
+    ],
+)
+def test_protocol_checks_saved_config_against_reported_conditions(field, value):
+    record = result_record()
+    record["config"] = {field: value}
+    with pytest.raises(ValueError, match=f"config {field} disagrees"):
+        audit_protocol(record)
+
+
+def test_protocol_allows_partial_legacy_configs_but_not_held_out_authorization():
+    record = result_record()
+    record["config"] = {"split": "val", "max_results": 100}
+    record["test_split_authorized"] = False
+    assert audit_protocol(record)["split"] == "val"
+    record["test_split_authorized"] = True
+    with pytest.raises(ValueError, match="held-out test authorization"):
+        audit_protocol(record)
+
+
 def test_provenance_audit_distinguishes_recorded_identity_from_reloaded_data():
     record = result_record()
     assert audit_provenance(record)["dataset_identity_recorded"] is False
