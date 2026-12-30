@@ -110,6 +110,27 @@ def test_harness_rejects_invalid_query_ids(invalid):
         evaluate_retriever(KeywordRetriever(), corpus, queries, qrels)
 
 
+@pytest.mark.parametrize(
+    ("table", "column"),
+    [(0, "answer_id"), (1, "question_id"), (2, "question_id"), (2, "answer_id")],
+)
+def test_harness_rejects_unsigned_overflow_before_converting_ids(table, column):
+    tables = small_dataset()
+    tables[table][column] = pd.Series([2**63, 2, 3], dtype="uint64")
+    retriever = KeywordRetriever()
+    with pytest.raises(ValueError, match="signed int64"):
+        evaluate_retriever(retriever, *tables)
+    assert not hasattr(retriever, "documents")
+
+
+def test_harness_preserves_the_largest_signed_answer_id():
+    corpus, queries, qrels = small_dataset()
+    corpus["answer_id"] = pd.Series([2**63 - 1, 2, 3], dtype="uint64")
+    qrels["answer_id"] = pd.Series([2**63 - 1, 3, 2], dtype="uint64")
+    result = evaluate_retriever(KeywordRetriever(), corpus, queries, qrels)
+    assert result["rankings"][10][0] == 2**63 - 1
+
+
 @pytest.mark.parametrize("invalid", [None, 12, "   "])
 def test_harness_rejects_invalid_query_text(invalid):
     corpus, queries, qrels = small_dataset()

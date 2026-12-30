@@ -24,6 +24,16 @@ def _require_columns(frame: pd.DataFrame, name: str, required: set[str]) -> None
         raise ValueError(f"{name} is missing columns: {sorted(missing)}")
 
 
+def _require_ids(ids: pd.Series, name: str) -> None:
+    if (
+        not pd.api.types.is_integer_dtype(ids.dtype)
+        or ids.isna().any()
+        or (ids <= 0).any()
+        or (not ids.empty and int(ids.max()) >= 2**63)
+    ):
+        raise ValueError(f"{name} must be positive integers in the signed int64 range")
+
+
 def evaluate_retriever(
     retriever: Retriever,
     corpus: pd.DataFrame,
@@ -46,42 +56,22 @@ def evaluate_retriever(
     selected_queries = queries.loc[queries["split"] == split]
     if selected_queries.empty:
         raise ValueError(f"split {split!r} contains no queries")
-    if (
-        not pd.api.types.is_integer_dtype(selected_queries["question_id"].dtype)
-        or selected_queries["question_id"].isna().any()
-        or (selected_queries["question_id"] <= 0).any()
-    ):
-        raise ValueError("query IDs must be positive integers")
+    _require_ids(selected_queries["question_id"], "query IDs")
     if not all(
         isinstance(text, str) and text.strip() for text in selected_queries["text"]
     ):
         raise ValueError("query texts must be nonempty strings")
     if selected_queries["question_id"].duplicated().any():
         raise ValueError(f"split {split!r} contains duplicate question IDs")
-    if (
-        not pd.api.types.is_integer_dtype(corpus["answer_id"].dtype)
-        or corpus["answer_id"].isna().any()
-        or (corpus["answer_id"] <= 0).any()
-    ):
-        raise ValueError("corpus answer IDs must be positive integers")
+    _require_ids(corpus["answer_id"], "corpus answer IDs")
     if corpus["answer_id"].duplicated().any():
         raise ValueError("corpus contains duplicate answer IDs")
     if not all(isinstance(text, str) and text.strip() for text in corpus["text"]):
         raise ValueError("corpus texts must be nonempty strings")
     selected_ids = set(selected_queries["question_id"])
+    _require_ids(qrels["question_id"], "qrel question IDs")
+    _require_ids(qrels["answer_id"], "qrel answer IDs")
     selected_qrels = qrels[qrels["question_id"].isin(selected_ids)]
-    if (
-        not pd.api.types.is_integer_dtype(qrels["question_id"].dtype)
-        or qrels["question_id"].isna().any()
-        or (qrels["question_id"] <= 0).any()
-    ):
-        raise ValueError("qrel question IDs must be positive integers")
-    if (
-        not pd.api.types.is_integer_dtype(qrels["answer_id"].dtype)
-        or qrels["answer_id"].isna().any()
-        or (qrels["answer_id"] <= 0).any()
-    ):
-        raise ValueError("qrel answer IDs must be positive integers")
     if (
         not pd.api.types.is_integer_dtype(qrels["grade"].dtype)
         or qrels["grade"].isna().any()
