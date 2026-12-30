@@ -111,6 +111,11 @@ New results distinguish a primary answer in the top ten, one below that cutoff,
 one absent from the returned ranking, and a question without a primary label.
 They count sibling and unjudged answers separately. Unjudged does not mean
 irrelevant. Optional saved rankings contain ordered answer IDs for manual lookup.
+Keep the processed tables with the run if you want to
+[replay the saved scores](AUDITING.md#verify-the-dataset-and-replay-saved-rankings).
+The evaluation checks for repeated question IDs across the selected split and
+other splits before indexing. This catches shared IDs, not paraphrases posted
+under different IDs.
 Legacy records without diagnostics need a new validation evaluation; their
 missing evidence cannot be reconstructed from aggregate scores.
 

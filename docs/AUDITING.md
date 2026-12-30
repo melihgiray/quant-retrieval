@@ -24,11 +24,53 @@ saved evidence permits it. Rankings need unique positive int64 IDs and cannot
 exceed the recorded depth or corpus size. Empty rankings cannot support positive
 scores. Timing summaries need finite nonnegative values and p95 at least p50.
 
-Missing optional evidence is reported as absent. The audit validates the format
+Missing optional evidence is reported as absent. If the saved configuration
+names a split, run, retriever or depth, it must agree with the reported run.
+Development audits reject records marked as authorized for held-out evaluation.
+By default, the audit validates the format
 of dataset hashes and revision metadata but does not reopen original data or
 verify a historical checkout. It cannot establish corpus membership of ranked
 IDs or recompute relevance scores without the original labels. It does not
 reconstruct latency percentiles from aggregate timing summaries.
+
+## Verify the dataset and replay saved rankings
+
+Use the original processed directory if the report contains dataset fingerprints.
+To require a complete replay, the evaluation must also have used
+`--save-rankings`. For example, after the [validation example](BENCHMARKING.md#inspect-retrieval-errors):
+
+```sh
+python -m scripts.audit_run --run results/bm25_val_new.json \
+  --data data/processed --require-replay \
+  --output results/audits/bm25_val_replay.json
+```
+
+The command prints the scope it actually verified:
+
+| Scope | What passed |
+| --- | --- |
+| `saved_evaluation_consistency` | The report alone passed the checks above. |
+| `verified_evaluation_inputs` | The ordered input tables matched, but rankings were absent. |
+| `saved_ranking_replay` | The ranked answers belonged to the corpus and all five scores matched for each question and in aggregate. |
+
+With `--data`, the audit reads `corpus.parquet`, `queries.parquet` and
+`qrels.parquet`. It checks the full corpus and the selected queries and
+judgements using the same validation and ordering as evaluation. It records
+the file hashes separately from the fingerprints of the evaluated values:
+rewriting parquet can change file bytes without changing the selected rows.
+Missing fingerprints or changed inputs stop the check. Do not fill in missing
+historical fingerprints from the current data.
+
+If rankings are available, replay runs automatically. Otherwise `--data`
+alone permits input verification, including primary label counts when saved.
+Add `--require-replay` to reject that fallback. No output is published on a
+failed check.
+
+Replay computes the means from unrounded scores. The `replay.max_query_error`
+field reports the largest absolute difference for each metric. Saved diagnostics,
+when present, are reconstructed at their recorded cutoffs. The check uses the
+current scoring code and the supplied rankings. It cannot show that a particular
+checkpoint produced those rankings or reproduce historical search latency.
 
 ## Inspect query groups
 
