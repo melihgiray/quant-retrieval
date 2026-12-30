@@ -96,3 +96,27 @@ def test_data_audit_protects_even_a_missing_input_path(tmp_path, monkeypatch, ca
     with pytest.raises(SystemExit):
         audit_run.main()
     assert "dataset input" in capsys.readouterr().err
+
+
+def test_required_replay_refuses_to_fall_back_to_a_weaker_check(tmp_path, monkeypatch, capsys):
+    record, _ = saved_fixture(rankings=False)
+    output = audit_args(tmp_path, monkeypatch, record)
+    sys.argv.append("--require-replay")
+    with pytest.raises(SystemExit):
+        audit_run.main()
+    assert "--save-rankings" in capsys.readouterr().err
+    del sys.argv[3:5]
+    with pytest.raises(SystemExit):
+        audit_run.main()
+    assert "requires --data" in capsys.readouterr().err
+    assert not output.exists()
+
+
+def test_missing_rankings_still_allow_explicit_dataset_checks(tmp_path, monkeypatch, capsys):
+    record, tables = saved_fixture(rankings=False)
+    output = audit_args(tmp_path, monkeypatch, record)
+    for name, frame in zip(("corpus", "queries", "qrels"), tables, strict=True):
+        frame.to_parquet(tmp_path / f"{name}.parquet")
+    audit_run.main()
+    assert "verified_evaluation_inputs" in capsys.readouterr().out
+    assert json.loads(output.read_text())["relevance_recomputed"] is False

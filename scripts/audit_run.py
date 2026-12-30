@@ -32,7 +32,14 @@ def main() -> None:
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--data", type=Path, help="verify the original processed parquet tables")
+    parser.add_argument(
+        "--require-replay",
+        action="store_true",
+        help="fail unless all saved rankings can be scored against verified labels",
+    )
     args = parser.parse_args()
+    if args.require_replay and args.data is None:
+        parser.error("--require-replay requires --data")
     tables = {}
     if args.data is not None:
         tables = {name: args.data / f"{name}.parquet" for name in ("corpus", "queries", "qrels")}
@@ -49,6 +56,8 @@ def main() -> None:
         if tables:
             if not report["provenance"]["dataset_identity_recorded"]:
                 parser.error("--data requires recorded dataset fingerprints")
+            if args.require_replay and not report["rankings"]["recorded"]:
+                parser.error("--require-replay needs rankings saved with --save-rankings")
             report = _audit_tables(record, tables)
     except (OSError, ValueError) as error:
         parser.error(str(error))
@@ -57,7 +66,9 @@ def main() -> None:
         "sha256": hashlib.sha256(contents).hexdigest(),
     }
     write_result(report, args.output, overwrite=False)
-    print(f"audited {report['protocol']['counts']['queries']} queries; wrote {args.output}")
+    print(
+        f"{report['scope']}: {report['protocol']['counts']['queries']} queries; wrote {args.output}"
+    )
 
 
 if __name__ == "__main__":
