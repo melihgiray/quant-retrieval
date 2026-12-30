@@ -54,7 +54,12 @@ def evaluate_retriever(
     _require_columns(qrels, "qrels", {"question_id", "answer_id", "grade"})
     if corpus.empty:
         raise ValueError("corpus must contain at least one document")
-    selected_queries = queries.loc[queries["split"] == split]
+    if not isinstance(split, str) or split not in ("train", "val", "test"):
+        raise ValueError("split must be train, val or test")
+    if not queries["split"].isin(("train", "val", "test")).all():
+        raise ValueError("query rows must have a train, val or test split")
+    selected = queries["split"] == split
+    selected_queries = queries.loc[selected]
     if selected_queries.empty:
         raise ValueError(f"split {split!r} contains no queries")
     _require_ids(selected_queries["question_id"], "query IDs")
@@ -64,6 +69,8 @@ def evaluate_retriever(
         raise ValueError("query texts must be nonempty strings")
     if selected_queries["question_id"].duplicated().any():
         raise ValueError(f"split {split!r} contains duplicate question IDs")
+    if queries.loc[~selected, "question_id"].isin(selected_queries["question_id"]).any():
+        raise ValueError("selected question IDs cannot occur in another split")
     _require_ids(corpus["answer_id"], "corpus answer IDs")
     if corpus["answer_id"].duplicated().any():
         raise ValueError("corpus contains duplicate answer IDs")

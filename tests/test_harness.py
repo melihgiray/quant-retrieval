@@ -95,6 +95,28 @@ def test_harness_rejects_queries_without_judgements():
         raise AssertionError("expected a ValueError")
 
 
+@pytest.mark.parametrize("other", ["train", "test"])
+def test_harness_rejects_questions_shared_across_splits(other):
+    corpus, queries, qrels = small_dataset()
+    queries.loc[2, ["question_id", "split"]] = [10, other]
+    retriever = KeywordRetriever()
+    with pytest.raises(ValueError, match="another split"):
+        evaluate_retriever(retriever, corpus, queries, qrels)
+    assert not hasattr(retriever, "documents")
+
+
+@pytest.mark.parametrize("split", ["validation", None, False])
+def test_harness_rejects_unknown_split_names_and_unassigned_rows(split):
+    corpus, queries, qrels = small_dataset()
+    retriever = KeywordRetriever()
+    with pytest.raises(ValueError, match="split must be"):
+        evaluate_retriever(retriever, corpus, queries, qrels, split=split)
+    queries["split"] = pd.Series(["val", split, "test"], dtype=object)
+    with pytest.raises(ValueError, match="query rows"):
+        evaluate_retriever(retriever, corpus, queries, qrels)
+    assert not hasattr(retriever, "documents")
+
+
 def test_harness_rejects_duplicate_query_ids_in_a_split():
     corpus, queries, qrels = small_dataset()
     queries = pd.concat([queries, queries.iloc[[0]]], ignore_index=True)
