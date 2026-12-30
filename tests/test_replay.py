@@ -107,3 +107,22 @@ def test_replay_compares_aggregates_directly_not_only_via_rounded_scores():
     record["metrics"]["graded_ndcg_at_10"] -= 0.0000012
     with pytest.raises(ValueError, match="replayed aggregate graded_ndcg_at_10"):
         verify_dataset(record, *tables)
+
+
+def test_replay_distinguishes_sibling_answers_from_unjudged_ones():
+    record, tables = saved_fixture()
+    detail = record["diagnostics"]["10"]
+    detail["sibling_retrieved"] += 1
+    detail["unjudged_retrieved"] -= 1
+    with pytest.raises(ValueError, match="diagnostic sibling_retrieved disagrees for question 10"):
+        verify_dataset(record, *tables)
+
+
+def test_replay_checks_diagnostics_when_available_without_requiring_them():
+    record, tables = saved_fixture()
+    record["diagnostics"]["10"]["cutoff"] = 1
+    assert verify_dataset(record, *tables)["replay"]["diagnostics_verified"] is True
+    del record["diagnostics"]
+    report = verify_dataset(record, *tables)
+    assert report["relevance_recomputed"] is True
+    assert report["replay"]["diagnostics_verified"] is False

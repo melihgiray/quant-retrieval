@@ -3,6 +3,7 @@
 import pandas as pd
 
 from quant_retrieval.eval.audit import SCORE_ROUNDING_TOLERANCE, audit_result
+from quant_retrieval.eval.diagnostics import ranking_diagnostics
 from quant_retrieval.eval.inputs import EvaluationInputs, prepare_evaluation
 from quant_retrieval.eval.metrics import METRIC_NAMES, mean_metrics, per_query_metrics
 
@@ -21,6 +22,15 @@ def _verified_inputs(record, audit, corpus, queries, qrels) -> EvaluationInputs:
     if set(inputs.judgements) != {int(key) for key in record["per_query"]}:
         raise ValueError("scored query IDs differ from the verified questions")
     return inputs
+
+
+def _verify_diagnostics(record, rankings, judgements):
+    for question, ranking in rankings.items():
+        saved = record["diagnostics"][str(question)]
+        expected = ranking_diagnostics({question: ranking}, judgements, saved["cutoff"])[question]
+        for name, value in expected.items():
+            if saved.get(name) != value:
+                raise ValueError(f"replayed diagnostic {name} disagrees for question {question}")
 
 
 def verify_dataset(
@@ -64,5 +74,9 @@ def verify_dataset(
             "metrics": means,
             "max_query_error": maxima,
             "retriever_rerun": False,
+            "diagnostics_verified": False,
         }
+        if report["diagnostics"]["recorded"]:
+            _verify_diagnostics(record, rankings, inputs.judgements)
+            report["replay"]["diagnostics_verified"] = True
     return report
