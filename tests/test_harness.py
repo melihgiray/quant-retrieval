@@ -1,5 +1,7 @@
+import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -254,7 +256,7 @@ def test_harness_rejects_rankings_beyond_the_requested_cutoff():
         evaluate_retriever(retriever, corpus, queries, qrels)
 
 
-@pytest.mark.parametrize("score", [float("nan"), float("inf"), "high"])
+@pytest.mark.parametrize("score", [float("nan"), float("inf"), "high", True, False, np.bool_(True)])
 def test_harness_rejects_invalid_result_scores(score):
     corpus, queries, qrels = small_dataset()
     retriever = KeywordRetriever()
@@ -276,7 +278,16 @@ def test_harness_rejects_results_out_of_score_order():
         evaluate_retriever(retriever, corpus, queries, qrels)
 
 
-@pytest.mark.parametrize("document_id", [0, -1, 1.5, True])
+def test_numpy_retriever_results_work_with_diagnostics_and_json():
+    retriever = KeywordRetriever()
+    retriever.search = lambda query, k: [SearchResult(np.int64(1), np.float32(0.5))]
+    evaluation = evaluate_retriever(retriever, *small_dataset(), max_results=np.int64(100))
+    assert evaluation["diagnostics"][10]["first_primary_rank"] == 1
+    assert type(evaluation["rankings"][10][0]) is int
+    assert json.loads(json.dumps(evaluation))["counts"]["max_results"] == 100
+
+
+@pytest.mark.parametrize("document_id", [0, -1, 1.5, True, 2**63])
 def test_harness_rejects_invalid_result_document_ids(document_id):
     corpus, queries, qrels = small_dataset()
     retriever = KeywordRetriever()

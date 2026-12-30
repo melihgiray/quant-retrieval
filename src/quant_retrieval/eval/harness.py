@@ -48,6 +48,7 @@ def evaluate_retriever(
         raise ValueError("max_results must be an integer")
     if max_results < 100:
         raise ValueError("max_results must be at least 100 for Recall@100")
+    max_results = int(max_results)
     _require_columns(corpus, "corpus", {"answer_id", "text"})
     _require_columns(queries, "queries", {"question_id", "text", "split"})
     _require_columns(qrels, "qrels", {"question_id", "answer_id", "grade"})
@@ -105,7 +106,9 @@ def evaluate_retriever(
         if len(results) > max_results:
             raise ValueError("retriever returned more results than requested")
         if any(
-            not isinstance(result.score, Real) or not np.isfinite(result.score)
+            isinstance(result.score, bool)
+            or not isinstance(result.score, Real)
+            or not np.isfinite(result.score)
             for result in results
         ):
             raise ValueError("retriever returned non-finite or non-numeric scores")
@@ -117,11 +120,11 @@ def evaluate_retriever(
         if any(
             isinstance(result.document_id, bool)
             or not isinstance(result.document_id, Integral)
-            or result.document_id <= 0
+            or not 0 < int(result.document_id) < 2**63
             for result in results
         ):
             raise ValueError("retriever document IDs must be positive integers")
-        ranking = [result.document_id for result in results]
+        ranking = [int(result.document_id) for result in results]
         if len(set(ranking)) != len(ranking):
             raise ValueError("retriever returned duplicate document IDs")
         unknown = [
