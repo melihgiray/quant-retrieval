@@ -41,6 +41,20 @@ def small_dataset():
     return corpus, queries, qrels
 
 
+@pytest.mark.parametrize("name", ["corpus", "queries", "qrels"])
+@pytest.mark.parametrize("malformed", ["mapping", "duplicate"])
+def test_harness_checks_table_structure_before_indexing(name, malformed):
+    tables = dict(zip(("corpus", "queries", "qrels"), small_dataset(), strict=True))
+    frame = tables[name]
+    tables[name] = (
+        frame.to_dict() if malformed == "mapping" else pd.concat([frame, frame.iloc[:, :1]], axis=1)
+    )
+    retriever = KeywordRetriever()
+    with pytest.raises(ValueError, match=f"{name} must be a DataFrame with unique columns"):
+        evaluate_retriever(retriever, **tables)
+    assert not hasattr(retriever, "documents")
+
+
 def test_harness_indexes_full_corpus_and_only_scores_selected_split():
     corpus, queries, qrels = small_dataset()
     result = evaluate_retriever(KeywordRetriever(), corpus, queries, qrels, split="val")

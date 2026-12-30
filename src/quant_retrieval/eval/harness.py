@@ -17,6 +17,8 @@ from quant_retrieval.retrieval.base import Retriever
 
 
 def _require_columns(frame: pd.DataFrame, name: str, required: set[str]) -> None:
+    if not isinstance(frame, pd.DataFrame) or not frame.columns.is_unique:
+        raise ValueError(f"{name} must be a DataFrame with unique columns")
     missing = required - set(frame.columns)
     if missing:
         raise ValueError(f"{name} is missing columns: {sorted(missing)}")
