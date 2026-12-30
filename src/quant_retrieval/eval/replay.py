@@ -27,7 +27,20 @@ def verify_dataset(
 ) -> dict:
     """Require an exact match for all three ordered evaluation tables."""
     report = audit_result(record)
-    _verified_inputs(record, report, corpus, queries, qrels)
+    inputs = _verified_inputs(record, report, corpus, queries, qrels)
     report["scope"] = "verified_evaluation_inputs"
     report["provenance"].update(original_data_reloaded=True, dataset_identity_matched=True)
+    if report["diagnostics"]["recorded"]:
+        for question, grades in inputs.judgements.items():
+            expected = sum(grade == 2 for grade in grades.values())
+            if record["diagnostics"][str(question)]["primary_labels"] != expected:
+                raise ValueError(f"primary label count differs for question {question}")
+        report["diagnostics"]["primary_labels_verified"] = True
+    if report["rankings"]["recorded"]:
+        documents = set(inputs.document_ids)
+        for key, ranking in record["rankings"].items():
+            for answer in ranking:
+                if answer not in documents:
+                    raise ValueError(f"question {key} ranks answer {answer} outside the corpus")
+        report["rankings"]["corpus_membership_verified"] = True
     return report

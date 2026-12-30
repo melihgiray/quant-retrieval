@@ -54,3 +54,23 @@ def test_matching_hashes_do_not_excuse_incorrect_counts_or_score_keys():
         record[field]["99"] = record[field].pop("10")
     with pytest.raises(ValueError, match="scored query IDs"):
         verify_dataset(record, *tables)
+
+
+def test_verified_corpus_checks_membership_beyond_ranking_lengths():
+    record, tables = saved_fixture()
+    report = verify_dataset(record, *tables)
+    assert report["rankings"]["corpus_membership_verified"] is True
+    assert report["diagnostics"]["primary_labels_verified"] is True
+    record["rankings"]["10"][-1] = 99
+    with pytest.raises(ValueError, match="question 10 ranks answer 99"):
+        verify_dataset(record, *tables)
+
+
+def test_verified_primary_counts_do_not_depend_on_saved_rankings():
+    record, tables = saved_fixture(rankings=False)
+    record["diagnostics"]["10"]["primary_labels"] = 2
+    for name in ("recall_at_10", "recall_at_100"):
+        record["per_query"]["10"][name] = 0.5
+        record["metrics"][name] = 0.75
+    with pytest.raises(ValueError, match="primary label count differs for question 10"):
+        verify_dataset(record, *tables)
