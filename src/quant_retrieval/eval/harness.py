@@ -11,7 +11,7 @@ import pandas as pd
 
 from quant_retrieval.eval.diagnostics import ranking_diagnostics
 from quant_retrieval.eval.inputs import prepare_evaluation
-from quant_retrieval.eval.metrics import aggregate_metrics, per_query_metrics
+from quant_retrieval.eval.metrics import mean_metrics, per_query_metrics
 from quant_retrieval.retrieval.base import Retriever
 
 
@@ -73,10 +73,11 @@ def evaluate_retriever(
             raise ValueError(f"retriever returned unknown document IDs: {unknown[:5]}")
         rankings[int(row.question_id)] = ranking
 
+    scores = per_query_metrics(rankings, inputs.judgements)
     return {
         "dataset_sha256": inputs.fingerprints,
-        "metrics": aggregate_metrics(rankings, inputs.judgements),
-        "per_query": per_query_metrics(rankings, inputs.judgements),
+        "metrics": mean_metrics(scores),
+        "per_query": scores,
         "timing": {
             "index_seconds": index_seconds,
             "search_total_seconds": sum(latencies_ms) / 1000,

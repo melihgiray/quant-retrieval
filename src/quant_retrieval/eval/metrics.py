@@ -83,7 +83,13 @@ def aggregate_metrics(
     Strict metrics count only grade 2 documents. Graded nDCG uses every
     positive grade and rewards a primary answer more than a sibling answer.
     """
-    scored = per_query_metrics(rankings, qrels)
+    return mean_metrics(per_query_metrics(rankings, qrels))
+
+
+def mean_metrics(scored: Mapping[int, Mapping[str, float]]) -> dict[str, float]:
+    """Average rows already computed by per_query_metrics in their original order."""
+    if not scored:
+        raise ValueError("scores must contain at least one query")
     count = len(scored)
     return {
         name: sum(query[name] for query in scored.values()) / count for name in METRIC_NAMES

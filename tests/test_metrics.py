@@ -4,7 +4,9 @@ import pytest
 
 from quant_retrieval.eval.metrics import (
     aggregate_metrics,
+    mean_metrics,
     ndcg_at_k,
+    per_query_metrics,
     recall_at_k,
     reciprocal_rank_at_k,
 )
@@ -35,6 +37,17 @@ def test_ndcg_matches_a_hand_calculated_example():
 
 def test_ndcg_is_one_for_an_ideal_ranking():
     assert ndcg_at_k([10, 20, 30], {10: 2, 20: 1}, 10) == 1.0
+
+
+def test_mean_metrics_reuses_full_precision_rows_including_missing_rankings():
+    rankings = {1: [99, 98, 11]}
+    qrels = {1: {11: 2}, 2: {21: 2}}
+    rows = per_query_metrics(rankings, qrels)
+    assert mean_metrics(rows) == aggregate_metrics(rankings, qrels)
+    assert mean_metrics(rows)["mrr_at_10"] == (1 / 3) / 2
+    assert mean_metrics(rows)["recall_at_100"] == 0.5
+    with pytest.raises(ValueError, match="at least one query"):
+        mean_metrics({})
 
 
 def test_aggregate_reports_strict_and_graded_views():
