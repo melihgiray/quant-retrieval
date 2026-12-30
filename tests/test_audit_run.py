@@ -6,6 +6,7 @@ import sys
 import pytest
 from scripts import audit_run
 
+from tests.test_replay import saved_fixture
 from tests.test_result_audit import diagnostic_record
 
 
@@ -42,3 +43,56 @@ def test_audit_command_protects_existing_output_before_reading_input(tmp_path, m
     with pytest.raises(SystemExit):
         audit_run.main()
     assert output.read_text() == "keep"
+
+
+def audit_args(tmp_path, monkeypatch, record):
+    source, output = tmp_path / "run.json", tmp_path / "audit.json"
+    source.write_text(json.dumps(record))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["audit", "--run", str(source), "--data", str(tmp_path), "--output", str(output)],
+    )
+    return output
+
+
+def test_data_audit_binds_each_original_file_to_the_report(tmp_path, monkeypatch):
+    record, tables = saved_fixture()
+    output = audit_args(tmp_path, monkeypatch, record)
+    expected = {}
+    for name, frame in zip(("corpus", "queries", "qrels"), tables, strict=True):
+        path = tmp_path / f"{name}.parquet"
+        frame.to_parquet(path)
+        expected[name] = {
+            "path": str(path.resolve()),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        }
+    audit_run.main()
+    report = json.loads(output.read_text())
+    assert report["table_sources"] == expected
+    assert report["relevance_recomputed"] is True
+    assert "delta hedge" not in output.read_text()
+
+
+@pytest.mark.parametrize("change,message", [("test", "train or val"), ("legacy", "fingerprints")])
+def test_data_audit_checks_protocol_before_opening_tables(
+    tmp_path, monkeypatch, capsys, change, message
+):
+    record, _ = saved_fixture()
+    if change == "test":
+        record["split"] = "test"
+    else:
+        record.pop("dataset_sha256")
+    output = audit_args(tmp_path, monkeypatch, record)
+    with pytest.raises(SystemExit):
+        audit_run.main()
+    assert message in capsys.readouterr().err
+    assert not output.exists()
+
+
+def test_data_audit_protects_even_a_missing_input_path(tmp_path, monkeypatch, capsys):
+    audit_args(tmp_path, monkeypatch, diagnostic_record())
+    sys.argv[-1] = str(tmp_path / "corpus.parquet")
+    with pytest.raises(SystemExit):
+        audit_run.main()
+    assert "dataset input" in capsys.readouterr().err
