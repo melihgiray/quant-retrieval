@@ -74,3 +74,36 @@ def test_verified_primary_counts_do_not_depend_on_saved_rankings():
         record["metrics"][name] = 0.75
     with pytest.raises(ValueError, match="primary label count differs for question 10"):
         verify_dataset(record, *tables)
+
+
+def test_replay_recomputes_all_scores_without_running_search():
+    record, tables = saved_fixture()
+    report = verify_dataset(record, *tables)
+    assert report["relevance_recomputed"] is True
+    assert report["replay"]["metrics"] == record["metrics"]
+    assert report["replay"]["retriever_rerun"] is False
+    assert set(report["replay"]["max_query_error"].values()) == {0.0}
+
+
+def test_replay_rejects_a_valid_but_reordered_ranking():
+    record, tables = saved_fixture()
+    record["rankings"]["10"].reverse()
+    with pytest.raises(ValueError, match="replayed ndcg_at_10 disagrees for question 10"):
+        verify_dataset(record, *tables)
+
+
+def test_replay_catches_consistent_but_incorrect_graded_scores():
+    record, tables = saved_fixture()
+    record["per_query"]["20"]["graded_ndcg_at_10"] = 0.8
+    record["metrics"]["graded_ndcg_at_10"] = 0.9
+    with pytest.raises(ValueError, match="graded_ndcg_at_10 disagrees for question 20"):
+        verify_dataset(record, *tables)
+
+
+def test_replay_compares_aggregates_directly_not_only_via_rounded_scores():
+    record, tables = saved_fixture()
+    for row in record["per_query"].values():
+        row["graded_ndcg_at_10"] -= 0.0000004
+    record["metrics"]["graded_ndcg_at_10"] -= 0.0000012
+    with pytest.raises(ValueError, match="replayed aggregate graded_ndcg_at_10"):
+        verify_dataset(record, *tables)

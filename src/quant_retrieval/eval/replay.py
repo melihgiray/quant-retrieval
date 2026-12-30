@@ -2,8 +2,9 @@
 
 import pandas as pd
 
-from quant_retrieval.eval.audit import audit_result
+from quant_retrieval.eval.audit import SCORE_ROUNDING_TOLERANCE, audit_result
 from quant_retrieval.eval.inputs import EvaluationInputs, prepare_evaluation
+from quant_retrieval.eval.metrics import METRIC_NAMES, mean_metrics, per_query_metrics
 
 
 def _verified_inputs(record, audit, corpus, queries, qrels) -> EvaluationInputs:
@@ -25,7 +26,7 @@ def _verified_inputs(record, audit, corpus, queries, qrels) -> EvaluationInputs:
 def verify_dataset(
     record: dict, corpus: pd.DataFrame, queries: pd.DataFrame, qrels: pd.DataFrame
 ) -> dict:
-    """Require an exact match for all three ordered evaluation tables."""
+    """Check the input tables and replay scoring whenever rankings are available."""
     report = audit_result(record)
     inputs = _verified_inputs(record, report, corpus, queries, qrels)
     report["scope"] = "verified_evaluation_inputs"
@@ -43,4 +44,25 @@ def verify_dataset(
                 if answer not in documents:
                     raise ValueError(f"question {key} ranks answer {answer} outside the corpus")
         report["rankings"]["corpus_membership_verified"] = True
+        rankings = {int(key): row for key, row in record["rankings"].items()}
+        scores = per_query_metrics(rankings, inputs.judgements)
+        maxima = dict.fromkeys(METRIC_NAMES, 0.0)
+        for question, row in scores.items():
+            for name, value in row.items():
+                error = abs(record["per_query"][str(question)][name] - value)
+                if error > SCORE_ROUNDING_TOLERANCE:
+                    raise ValueError(f"replayed {name} disagrees for question {question}")
+                maxima[name] = max(maxima[name], error)
+        means = mean_metrics(scores)
+        for name, value in means.items():
+            if abs(record["metrics"][name] - value) > SCORE_ROUNDING_TOLERANCE:
+                raise ValueError(f"replayed aggregate {name} disagrees with the saved mean")
+        report["scope"] = "saved_ranking_replay"
+        report["relevance_recomputed"] = True
+        report["replay"] = {
+            "queries": len(scores),
+            "metrics": means,
+            "max_query_error": maxima,
+            "retriever_rerun": False,
+        }
     return report
