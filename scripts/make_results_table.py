@@ -62,10 +62,14 @@ def load_comparisons(results_dir: Path) -> dict[tuple[str, str, str], dict[str, 
 
 
 def verdict(
-    comparisons: dict, baseline: str, candidate: str, metric: str = "ndcg_at_10"
+    comparisons: dict,
+    baseline: str,
+    candidate: str,
+    metric: str = "ndcg_at_10",
+    split: str = "val",
 ) -> str:
     """One clause stating whether a difference survived resampling."""
-    record = comparisons.get((f"{baseline}_val", f"{candidate}_val", metric))
+    record = comparisons.get((f"{baseline}_{split}", f"{candidate}_{split}", metric))
     if record is None:
         return ""
     interval = f"[{record['ci_low']:+.4f}, {record['ci_high']:+.4f}]"
@@ -393,8 +397,42 @@ def reranker_section(evaluations: list[dict[str, Any]], comparisons: dict) -> li
     return lines
 
 
+def held_out_section(tests: list[dict[str, Any]], comparisons: dict) -> list[str]:
+    """The test split, scored once. Says what happened, whichever way it went."""
+    frozen = find(tests, "minilm_frozen_test")
+    tuned = find(tests, "minilm_tuned_epoch3_test")
+    hybrid = find(tests, "hybrid_test")
+    lines = ["## Held-out test results", ""]
+    lines += paragraph(
+        f"{tests[0]['counts']['queries']} questions newer than anything in training or "
+        "validation, scored once. The systems and comparisons were fixed beforehand in "
+        "`docs/HELD_OUT.md`, and nothing was tuned afterwards."
+    )
+    lines += [*render_table(tests), ""]
+    if frozen is not None and tuned is not None:
+        lines += paragraph(
+            f"Fine-tuning changes nDCG@10 by {score(tuned) - score(frozen):+.4f}"
+            + verdict(comparisons, "minilm_frozen", "minilm_tuned_epoch3", split="test")
+            + "."
+        )
+    if hybrid is not None and tuned is not None:
+        recall = "recall_at_100"
+        lines += paragraph(
+            f"Adding BM25 to the tuned encoder changes nDCG@10 by "
+            f"{score(hybrid) - score(tuned):+.4f}"
+            + verdict(comparisons, "minilm_tuned_epoch3", "hybrid", split="test")
+            + f", and Recall@100 by {score(hybrid, recall) - score(tuned, recall):+.4f}"
+            + verdict(comparisons, "minilm_tuned_epoch3", "hybrid", recall, split="test")
+            + "."
+        )
+    return lines
+
+
 def render_results(
-    evaluations: list[dict[str, Any]], split: str, comparisons: dict | None = None
+    evaluations: list[dict[str, Any]],
+    split: str,
+    comparisons: dict | None = None,
+    tests: list[dict[str, Any]] | None = None,
 ) -> str:
     if not evaluations:
         raise ValueError(f"no {split} evaluation results found")
@@ -408,10 +446,16 @@ def render_results(
             "file is generated from them by `scripts/make_results_table.py` rather than "
             "written by hand. Each run ranks all 26,152 answers for every query."
         ),
-        # Kept on one line, and pinned by a test: it is the claim that the
-        # numbers below are not the ones being reported at the end.
-        "The test split has not been run. Everything below is validation, 753 questions.",
-        "",
+        # The first form is pinned by a test: it is the claim that the numbers
+        # below are not the ones being reported at the end.
+        *(
+            held_out_section(tests, comparisons)
+            if tests
+            else [
+                "The test split has not been run. Everything below is validation, 753 questions.",
+                "",
+            ]
+        ),
         "## Validation results",
         "",
         *render_table(evaluations),
@@ -481,7 +525,8 @@ def main() -> None:
 
     evaluations = load_evaluations(args.results, args.split)
     comparisons = load_comparisons(args.results)
-    args.output.write_text(render_results(evaluations, args.split, comparisons))
+    tests = load_evaluations(args.results, "test") if args.split == "val" else None
+    args.output.write_text(render_results(evaluations, args.split, comparisons, tests))
     print(f"wrote {args.output} from {len(evaluations)} evaluations")
 
 

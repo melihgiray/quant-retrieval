@@ -1,0 +1,11 @@
+run_name: bm25_test
+seed: 17
+retriever: bm25
+split: test
+max_results: 100
+display_name: BM25
+display_order: 10
+parameters:
+  k1: 1.2
+  b: 0.75
+output: results/bm25_test.json

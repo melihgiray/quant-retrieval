@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 from scripts.make_results_table import load_evaluations, render_results
 
+from quant_retrieval.configuration import load_config
+
 
 def result(name: str, retriever: str, score: float) -> dict:
     return {
@@ -142,3 +144,37 @@ def test_pooling_section_only_claims_it_beat_frozen_when_it_did():
         named("minilm_frozen_val", 0.45),
     ]
     assert "lands below the untrained encoder" not in render_results(ahead, "val")
+
+
+def test_held_out_results_replace_the_untouched_claim_and_report_a_loss():
+    tests = [
+        named("minilm_frozen_test", 0.50),
+        named("minilm_tuned_epoch3_test", 0.48),
+        named("hybrid_test", 0.49, recall_at_100=0.60),
+    ]
+    for item in tests:
+        item["split"] = "test"
+        item["counts"] = {"queries": 797}
+    comparisons = {
+        ("minilm_frozen_test", "minilm_tuned_epoch3_test", "ndcg_at_10"): {
+            "baseline": "minilm_frozen_test", "candidate": "minilm_tuned_epoch3_test",
+            "metric": "ndcg_at_10", "mean_difference": -0.02, "ci_low": -0.05,
+            "ci_high": 0.01, "p_value": 0.2, "significant": False,
+        }
+    }
+    markdown = flat(render_results([named("bm25_val", 0.4)], "val", comparisons, tests))
+    assert "The test split has not been run." not in markdown
+    assert "797 questions newer" in markdown
+    assert "Fine-tuning changes nDCG@10 by -0.0200 ([-0.0500, +0.0100]" in markdown
+    assert "not distinguishable from noise" in markdown
+    assert "Recall@100 by +0.1200" in markdown
+
+
+@pytest.mark.parametrize("name", ["bm25", "minilm_frozen", "minilm_tuned_epoch3", "hybrid"])
+def test_held_out_configs_match_validation_except_for_the_split(name):
+    val = load_config(Path(f"configs/{name}.yaml"))
+    held_out = load_config(Path(f"configs/test/{name}.yaml"))
+    assert held_out.pop("split") == "test" and val.pop("split") == "val"
+    assert held_out.pop("run_name") == f"{name}_test" and val.pop("run_name") == f"{name}_val"
+    assert held_out.pop("output") == f"results/{name}_test.json" and val.pop("output")
+    assert held_out == val
