@@ -1,0 +1,13 @@
+run_name: minilm_tuned_epoch3_test
+seed: 17
+retriever: dense
+split: test
+max_results: 100
+display_name: Tuned, batch 64, epoch 3
+display_order: 34
+parameters:
+  model_name: checkpoints/minilm_tuned/epoch-3
+  batch_size: 128
+  max_length: 256
+  device: auto
+output: results/minilm_tuned_epoch3_test.json

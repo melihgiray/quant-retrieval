@@ -1,0 +1,13 @@
+run_name: minilm_frozen_test
+seed: 17
+retriever: dense
+split: test
+max_results: 100
+display_name: Frozen MiniLM
+display_order: 20
+parameters:
+  model_name: sentence-transformers/all-MiniLM-L6-v2
+  batch_size: 128
+  max_length: 256
+  device: auto
+output: results/minilm_frozen_test.json
