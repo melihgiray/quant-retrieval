@@ -17,25 +17,25 @@ not come out of the harness.
 
 ## Where it stands
 
-On the validation split, ranking all 26,152 answers for each of 753 questions:
+On the held-out test split, ranking all 26,152 answers for each of 797 questions
+newer than anything used for training or tuning:
 
 | | nDCG@10 | Recall@100 |
 | --- | ---: | ---: |
-| BM25 | 0.4085 | 0.7384 |
-| MiniLM, off the shelf | 0.4962 | 0.8539 |
-| MiniLM, fine-tuned here | 0.5358 | 0.8924 |
-| BM25 and the tuned model, fused | 0.5550 | 0.9097 |
+| BM25 | 0.3765 | 0.6964 |
+| MiniLM, off the shelf | 0.4668 | 0.8532 |
+| MiniLM, fine-tuned here | 0.5272 | 0.8896 |
+| BM25 and the tuned model, fused | 0.5127 | 0.9009 |
 
-Fine-tuning is worth +0.0396 nDCG@10 over the same encoder untrained, after about
-eight minutes of training on a laptop, and that gap survives a paired bootstrap
-comfortably (p < 0.001).
+Fine-tuning is worth +0.0603 nDCG@10 over the same encoder untrained (95 percent
+interval +0.0445 to +0.0761, p < 0.001), after about eight minutes of training on a
+laptop. The test was scored once, with the systems and comparisons written down
+first in [docs/HELD_OUT.md](docs/HELD_OUT.md).
 
-Fusing that model with BM25 looks like another 4 percent, and the bootstrap says
-otherwise: +0.0192 with an interval spanning zero. What fusion does buy, and what
-does hold up, is Recall@100 rising to 0.9097 (p = 0.04). It finds answers the
-encoder alone misses rather than ordering them better, which is the more useful
-half anyway, since nothing downstream can rank a document that was never
-retrieved. The test split has not been run.
+Fusing BM25 with the tuned model did not hold up. It had the best validation score,
+0.5550, and a validation gain in Recall@100. On the test split neither its ranking
+(-0.0145) nor its recall (+0.0113) differs from the tuned model by more than noise.
+The simpler system is the better choice.
 
 RESULTS.md has the full table and what each row means. Four findings worth
 skipping to, two of which are negative:
